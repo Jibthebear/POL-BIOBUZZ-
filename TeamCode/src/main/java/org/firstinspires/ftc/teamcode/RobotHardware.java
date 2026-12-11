@@ -1,12 +1,18 @@
 package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
+import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.LLResultTypes;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+
+import java.util.List;
 
 public class RobotHardware {
 
@@ -20,11 +26,10 @@ public class RobotHardware {
 
     private Servo wallServo;
     private Servo swayServo;
-
-    // Flower Ramp Servo
     private Servo flowerRampServo;
 
     public GoBildaPinpointDriver odo;
+    public Limelight3A limelight;
 
     public static final double MAX_SHOOTER_VELOCITY = 2450.0;
     public static final double STRAFE_CORRECTION = 1.1;
@@ -34,7 +39,20 @@ public class RobotHardware {
 
     // Flower Ramp Servo Positions
     public static final double RAMP_RETRACTED = 1.0;
-    public static final double RAMP_OUT = 0.0;
+    public static final double RAMP_OUT       = 0.0;
+
+    // ==========================================================
+    // LIMELIGHT 3A APRILTAG SETTINGS (BIOBUZZ BUCKETS)
+    // ==========================================================
+    public static final int RED_BUCKET_TAG_ID  = 1; // TODO: Set to exact Red bucket AprilTag ID
+    public static final int BLUE_BUCKET_TAG_ID = 2; // TODO: Set to exact Blue bucket AprilTag ID
+
+    // Adjust if the camera is offset left/right from the shooter centerline
+    public static final double CAMERA_TX_OFFSET_DEG = 0.0;
+    public static final double AIM_TOLERANCE_DEG    = 1.5;
+    public static final double KP_AIM               = 0.018;
+    public static final double MIN_AIM_POWER        = 0.08;
+    public static final double MAX_AIM_POWER        = 0.45;
 
     private double wallPosition = WALL_FLAT;
     private double rampPosition = RAMP_RETRACTED;
@@ -51,8 +69,6 @@ public class RobotHardware {
 
         wallServo       = hardwareMap.get(Servo.class, "wall_servo");
         swayServo       = hardwareMap.get(Servo.class, "sway_servo");
-
-        // Map the flower ramp
         flowerRampServo = hardwareMap.get(Servo.class, "flower_ramp");
 
         frontLeft.setDirection(DcMotorSimple.Direction.REVERSE);
@@ -97,13 +113,22 @@ public class RobotHardware {
 
         rampRetracted();
 
+        // ==========================================================
+        // PINPOINT ODOMETRY
+        // ==========================================================
         odo = hardwareMap.get(GoBildaPinpointDriver.class, "odo");
-
-        // Fixed offsets with DistanceUnit
-        odo.setOffsets(210, -20, org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit.MM);
+        odo.setOffsets(210, -20, DistanceUnit.MM);
         odo.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
         odo.setEncoderDirections(GoBildaPinpointDriver.EncoderDirection.REVERSED, GoBildaPinpointDriver.EncoderDirection.REVERSED);
         odo.resetPosAndIMU();
+
+        // ==========================================================
+        // LIMELIGHT 3A CAMERA (Configure as "limelight" on Driver Hub)
+        // ==========================================================
+        limelight = hardwareMap.get(Limelight3A.class, "limelight");
+        limelight.setPollRateHz(100);
+        limelight.pipelineSwitch(0); // Pipeline 0 = AprilTag pipeline
+        limelight.start();
     }
 
     public void driveMecanum(double y, double x, double rx, double speedMultiplier) {
@@ -160,7 +185,68 @@ public class RobotHardware {
     public int getBackLeftPosition()   { return backLeft.getCurrentPosition(); }
     public int getBackRightPosition()  { return backRight.getCurrentPosition(); }
     public int getIntakePosition()     { return intakeMotor.getCurrentPosition(); }
-//
+
+    // ==========================================================
+    // LIMELIGHT AUTO-AIM METHODS
+    // ==========================================================
+    public static class TagTarget {
+        public final boolean found;
+        public final int tagId;
+        public final double tx;
+        public final double ty;
+        public final double ta;
+
+        public TagTarget(boolean found, int tagId, double tx, double ty, double ta) {
+            this.found = found;
+            this.tagId = tagId;
+            this.tx = tx;
+            this.ty = ty;
+            this.ta = ta;
+        }
+    }
+
+    public TagTarget getBucketTag(int targetTagId) {
+        if (limelight == null) {
+            return new TagTarget(false, -1, 0, 0, 0);
+        }
+
+        LLResult result = limelight.getLatestResult();
+        if (result != null && result.isValid()) {
+            List<LLResultTypes.FiducialResult> fiducials = result.getFiducialResults();
+            for (LLResultTypes.FiducialResult fiducial : fiducials) {
+                if (fiducial.getFiducialId() == targetTagId) {
+                    return new TagTarget(
+                            true,
+                            fiducial.getFiducialId(),
+                            fiducial.getTargetXDegrees(),
+                            fiducial.getTargetYDegrees(),
+                            fiducial.getTargetArea()
+                    );
+                }
+            }
+        }
+        return new TagTarget(false, -1, 0, 0, 0);
+    }
+
+    public double getAutoAimTurnPower(TagTarget target) {
+        if (!target.found) {
+            return 0.0;
+        }
+
+        double error = target.tx - CAMERA_TX_OFFSET_DEG;
+        if (Math.abs(error) <= AIM_TOLERANCE_DEG) {
+            return 0.0;
+        }
+
+        double turn = error * KP_AIM;
+        if (turn > 0) {
+            turn = Math.max(MIN_AIM_POWER, Math.min(MAX_AIM_POWER, turn));
+        } else {
+            turn = Math.min(-MIN_AIM_POWER, Math.max(-MAX_AIM_POWER, turn));
+        }
+        return turn;
+    }
+
     private double clamp(double value, double min, double max) {
         return Math.max(min, Math.min(max, value));
     }
