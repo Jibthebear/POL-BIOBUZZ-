@@ -8,10 +8,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 @TeleOp(name = "Red TeleOp", group = "TeleOp")
 public class RedTeleOp extends LinearOpMode {
 
-    private static final int TARGET_TAG_ID = RobotHardware.RED_BUCKET_TAG_ID;
-
     private static final double DRIVE_NORMAL_MULTIPLIER = 0.65;
-    private static final double DRIVE_PRECISION_MULTIPLIER = 0.35;
     private static final double SHOOTER_POWER = 0.61;
 
     private double shooterPower = 0.0;
@@ -40,8 +37,9 @@ public class RedTeleOp extends LinearOpMode {
         robot.odo.resetPosAndIMU();
         sleep(100);
 
-        telemetry.addLine("RED TeleOp Ready! (Hold G1 Left Bumper to Auto-Aim)");
-        telemetry.addData("Target Red Tag ID", TARGET_TAG_ID);
+        telemetry.addLine("RED TeleOp Ready!");
+        telemetry.addLine("G1 Left Bumper  -> Aim Center of Tags 34-37");
+        telemetry.addLine("G1 Right Bumper -> Aim Center of Tags 30-33");
         telemetry.update();
 
         waitForStart();
@@ -52,17 +50,34 @@ public class RedTeleOp extends LinearOpMode {
             robot.odo.update();
 
             // =======================================================
-            // 1. Drivetrain + Limelight Auto-Aim (Gamepad 1)
+            // 1. Drivetrain + Dual-Bumper Limelight Auto-Aim (Gamepad 1)
             // =======================================================
             double y  = -gamepad1.left_stick_y;
             double x  = gamepad1.left_stick_x;
             double rx = gamepad1.right_stick_x;
-            double speedMultiplier = gamepad1.right_bumper ? DRIVE_PRECISION_MULTIPLIER : DRIVE_NORMAL_MULTIPLIER;
+            double speedMultiplier = DRIVE_NORMAL_MULTIPLIER;
 
-            RobotHardware.TagTarget bucketTag = robot.getBucketTag(TARGET_TAG_ID);
-            if (gamepad1.left_bumper && bucketTag.found) {
-                rx = robot.getAutoAimTurnPower(bucketTag);
-                speedMultiplier = 1.0;
+            String aimStatus = "Manual";
+            RobotHardware.TagTarget activeTarget = null;
+
+            if (gamepad1.left_bumper) {
+                activeTarget = robot.getGroupCenterTag(RobotHardware.RED_LEFT_BUMPER_TAG_IDS);
+                if (activeTarget.found) {
+                    rx = robot.getAutoAimTurnPower(activeTarget);
+                    speedMultiplier = 1.0;
+                    aimStatus = String.format("LOCKED [34-37] (%d/4 tags | tx: %.1f°)", activeTarget.matchedCount, activeTarget.tx);
+                } else {
+                    aimStatus = "Searching [34-37]...";
+                }
+            } else if (gamepad1.right_bumper) {
+                activeTarget = robot.getGroupCenterTag(RobotHardware.RED_RIGHT_BUMPER_TAG_IDS);
+                if (activeTarget.found) {
+                    rx = robot.getAutoAimTurnPower(activeTarget);
+                    speedMultiplier = 1.0;
+                    aimStatus = String.format("LOCKED [30-33] (%d/4 tags | tx: %.1f°)", activeTarget.matchedCount, activeTarget.tx);
+                } else {
+                    aimStatus = "Searching [30-33]...";
+                }
             }
 
             robot.driveMecanum(y, x, rx, speedMultiplier);
@@ -152,8 +167,8 @@ public class RedTeleOp extends LinearOpMode {
             // =======================================================
             // 5. Telemetry
             // =======================================================
-            telemetry.addData("Alliance", "RED (Tag %d)", TARGET_TAG_ID);
-            telemetry.addData("Bucket Tag", bucketTag.found ? String.format("LOCKED (tx: %.1f°)", bucketTag.tx) : "Not Visible");
+            telemetry.addData("Alliance", "RED");
+            telemetry.addData("Auto-Aim", aimStatus);
             telemetry.addData("Shooter Power", "%.0f%%", shooterPower * 100);
 
             telemetry.addLine("=== REAL-TIME ODOMETRY ===");

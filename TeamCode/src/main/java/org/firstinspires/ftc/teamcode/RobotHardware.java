@@ -42,10 +42,17 @@ public class RobotHardware {
     public static final double RAMP_OUT       = 0.0;
 
     // ==========================================================
-    // LIMELIGHT 3A APRILTAG SETTINGS (BIOBUZZ BUCKETS)
+    // LIMELIGHT 3A APRILTAG GROUPS (BIOBUZZ BINS)
     // ==========================================================
-    public static final int RED_BUCKET_TAG_ID  = 1; // TODO: Set to exact Red bucket AprilTag ID
-    public static final int BLUE_BUCKET_TAG_ID = 2; // TODO: Set to exact Blue bucket AprilTag ID
+    public static final int[] RED_LEFT_BUMPER_TAG_IDS   = {34, 35, 36, 37};
+    public static final int[] RED_RIGHT_BUMPER_TAG_IDS  = {30, 31, 32, 33};
+
+    public static final int[] BLUE_LEFT_BUMPER_TAG_IDS  = {42, 43, 44, 45};
+    public static final int[] BLUE_RIGHT_BUMPER_TAG_IDS = {38, 39, 40, 41};
+
+    // Kept for backwards compatibility with existing Autonomous files
+    public static final int RED_BUCKET_TAG_ID  = 35;
+    public static final int BLUE_BUCKET_TAG_ID = 43;
 
     // Adjust if the camera is offset left/right from the shooter centerline
     public static final double CAMERA_TX_OFFSET_DEG = 0.0;
@@ -123,7 +130,7 @@ public class RobotHardware {
         odo.resetPosAndIMU();
 
         // ==========================================================
-        // LIMELIGHT 3A CAMERA (Configure as "limelight" on Driver Hub)
+        // LIMELIGHT 3A CAMERA
         // ==========================================================
         limelight = hardwareMap.get(Limelight3A.class, "limelight");
         limelight.setPollRateHz(100);
@@ -192,40 +199,75 @@ public class RobotHardware {
     public static class TagTarget {
         public final boolean found;
         public final int tagId;
+        public final int matchedCount;
         public final double tx;
         public final double ty;
         public final double ta;
 
-        public TagTarget(boolean found, int tagId, double tx, double ty, double ta) {
+        public TagTarget(boolean found, int tagId, int matchedCount, double tx, double ty, double ta) {
             this.found = found;
             this.tagId = tagId;
+            this.matchedCount = matchedCount;
             this.tx = tx;
             this.ty = ty;
             this.ta = ta;
         }
     }
 
-    public TagTarget getBucketTag(int targetTagId) {
+    /**
+     * Finds all visible AprilTags matching targetTagIds and returns a TagTarget
+     * whose tx is the exact horizontal midpoint between the leftmost and rightmost visible tags.
+     */
+    public TagTarget getGroupCenterTag(int[] targetTagIds) {
         if (limelight == null) {
-            return new TagTarget(false, -1, 0, 0, 0);
+            return new TagTarget(false, -1, 0, 0, 0, 0);
         }
 
         LLResult result = limelight.getLatestResult();
+        int count = 0;
+        int firstId = -1;
+        double minTx = Double.POSITIVE_INFINITY;
+        double maxTx = Double.NEGATIVE_INFINITY;
+        double sumTy = 0.0;
+        double totalArea = 0.0;
+
         if (result != null && result.isValid()) {
             List<LLResultTypes.FiducialResult> fiducials = result.getFiducialResults();
             for (LLResultTypes.FiducialResult fiducial : fiducials) {
-                if (fiducial.getFiducialId() == targetTagId) {
-                    return new TagTarget(
-                            true,
-                            fiducial.getFiducialId(),
-                            fiducial.getTargetXDegrees(),
-                            fiducial.getTargetYDegrees(),
-                            fiducial.getTargetArea()
-                    );
+                int id = fiducial.getFiducialId();
+                if (matchesAnyId(id, targetTagIds)) {
+                    if (count == 0) {
+                        firstId = id;
+                    }
+                    double tx = fiducial.getTargetXDegrees();
+                    if (tx < minTx) minTx = tx;
+                    if (tx > maxTx) maxTx = tx;
+                    sumTy += fiducial.getTargetYDegrees();
+                    totalArea += fiducial.getTargetArea();
+                    count++;
                 }
             }
         }
-        return new TagTarget(false, -1, 0, 0, 0);
+
+        if (count > 0) {
+            double centerTx = (minTx + maxTx) / 2.0;
+            return new TagTarget(true, firstId, count, centerTx, sumTy / count, totalArea);
+        }
+        return new TagTarget(false, -1, 0, 0, 0, 0);
+    }
+
+    // Single-tag helper kept for existing Autonomous OpModes
+    public TagTarget getBucketTag(int targetTagId) {
+        return getGroupCenterTag(new int[]{targetTagId});
+    }
+
+    private boolean matchesAnyId(int id, int[] validIds) {
+        for (int validId : validIds) {
+            if (id == validId) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public double getAutoAimTurnPower(TagTarget target) {
