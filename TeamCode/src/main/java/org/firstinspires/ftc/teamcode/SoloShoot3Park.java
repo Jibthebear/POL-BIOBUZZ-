@@ -16,10 +16,26 @@ public class SoloShoot3Park extends LinearOpMode {
     public void runOpMode() {
         robot.init(hardwareMap);
 
+        boolean parkLeft = true;
+        boolean lastX = false;
+
+
         telemetry.addLine("Odometry Auto Ready.");
         telemetry.update();
 
-        waitForStart();
+        while (!isStarted() && !isStopRequested()) {
+            boolean currentX = gamepad1.x || gamepad2.x;
+
+            if (currentX && !lastX) {
+                parkLeft = !parkLeft;
+            }
+            lastX = currentX;
+
+            telemetry.addLine("Odometry Auto Ready.");
+            telemetry.addLine("Press Square to toggle parking zone.");
+            telemetry.addData("Parking Zone", parkLeft ? "LEFT Parking Spot" : "RIGHT Parking Spot");
+            telemetry.update();
+        }
         if (isStopRequested()) return;
 
         robot.odo.resetPosAndIMU();
@@ -43,13 +59,13 @@ public class SoloShoot3Park extends LinearOpMode {
         setSwaying(true);
 
         //Intake "glitch" to catch stuck balls
-        holdPosition(0, 0.0, 0.0, 0.4, 1.5, 1.0, 2.0);
+        holdPosition(0, 0.0, 0.0, 0.4, 0, 1.0, 2.0);
         runIntake(-1);
         holdPosition(0, 0.0, 0.0, 0.4, 1, 1.0, 2.0);
         runIntake(1);
         holdPosition(0, 0.0, 0.0, 0.4, .1, 1.0, 2.0);
         runIntake(-1);
-        holdPosition(0, 0.0, 0.0, 0.4, 1, 1.0, 2.0);
+        holdPosition(0, 0.0, 0.0, 0.4, 1.3, 1.0, 2.0);
 
         //Done shooting. First tip
         setGateFlat();
@@ -70,11 +86,12 @@ public class SoloShoot3Park extends LinearOpMode {
         driveTo(-38.2, -24.8, -89.9, 0.3, 1.0, 2.0);
 
         //Drive forward a bit to intake remaining balls
-        driveTo(-38.2, -33.4, -89.9, 0.3, 1.0, 2.0);
-        setRampRetracted();
+        //driveTo(-38.2, -33.4, -89.9, 0.3, 1.0, 2.0);
+        //setRampRetracted();
 
         //Face the next target
         driveTo(-38.2, -33.4, 180, 0.3, 1.0, 15.0);
+        setRampRetracted();
         runIntake(0); // to not accidentally eat any other balls.
 
         //Go to the next target. takes a path that maneuvers around the hive structure and flower. Positions robot for shooting.
@@ -94,17 +111,33 @@ public class SoloShoot3Park extends LinearOpMode {
         runIntake(-1);
         holdPosition(-118.4, 3.1, 175, 0.4, 1.7, 1.0, 2.0); //Hold to let balls fall into shooter
 
+
+
+        driveTo(-102.5, .3, 178.9, 1, .6, 5.0);
+        setRampOut();
+        setGateFlat();
+        driveTo(-102.3, -11, 178.9, 1, .6, 5.0);
+        driveTo(-114.1, -11, 178.6, 1, .3, 5.0);
+        holdPosition(-114.1, -11, 178.6, 1, 1, 1.0, 2.0);
+        driveTo(-101.2, -11, 177.6, 1, .3, 5.0);
+        setRampRetracted();
+        driveTo(-116.5, 1.1, 178.0, 1, .3, 5.0);
+        setGateUp();
+        holdPosition(-116.5, 1.1, 178.0, 1, 3, 1.0, 2.0);
+
+
         //Stop shooting
         setGateFlat();
-        runIntake(0);
+         runIntake(0);
         robot.setShooterVelocity(0);
+
+
 
         //Go to parking zone and park. Turn off shooter.
         driveTo(-104.3, 5.5, 180, 1, 5.0, 5.0);
         telemetry.addLine("Auto Finished!");
         telemetry.update();
-        holdPosition(-108.5, -46.6, 180, 1, 100, 1.0, 2.0);
-        // Done
+        holdPosition(parkLeft? -108.5: -80, -46.6, 180, 0.4, 100, 1, 2.0);        // Done
     }
 
     // =========================================================================
