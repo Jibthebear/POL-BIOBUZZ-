@@ -42,7 +42,7 @@ public class RobotHardware {
     public static final double RAMP_OUT       = 0.0;
 
     // ==========================================================
-    // LIMELIGHT 3A APRILTAG GROUPS (BIOBUZZ BINS)
+    // LIMELIGHT 3A APRILTAG GROUPS (ORDERED LEFT TO RIGHT)
     // ==========================================================
     public static final int[] RED_LEFT_BUMPER_TAG_IDS   = {34, 35, 36, 37};
     public static final int[] RED_RIGHT_BUMPER_TAG_IDS  = {30, 31, 32, 33};
@@ -60,6 +60,9 @@ public class RobotHardware {
     public static final double KP_AIM               = 0.018;
     public static final double MIN_AIM_POWER        = 0.08;
     public static final double MAX_AIM_POWER        = 0.45;
+
+    // Used when only 1 edge tag is visible; auto-calibrates whenever 2+ tags are seen
+    private double learnedSpacingPerSqrtArea = 10.0;
 
     private double wallPosition = WALL_FLAT;
     private double rampPosition = RAMP_RETRACTED;
@@ -215,45 +218,93 @@ public class RobotHardware {
     }
 
     /**
-     * Finds all visible AprilTags matching targetTagIds and returns a TagTarget
-     * whose tx is the exact horizontal midpoint between the leftmost and rightmost visible tags.
+     * Uses the left-to-right tag order in orderedTagIds (e.g., {34, 35, 36, 37})
+     * to calculate the true center of the hive even when only 1 or 2 side tags are visible.
      */
-    public TagTarget getGroupCenterTag(int[] targetTagIds) {
-        if (limelight == null) {
+    public TagTarget getGroupCenterTag(int[] orderedTagIds) {
+        if (limelight == null || orderedTagIds == null || orderedTagIds.length == 0) {
             return new TagTarget(false, -1, 0, 0, 0, 0);
         }
 
         LLResult result = limelight.getLatestResult();
-        int count = 0;
-        int firstId = -1;
-        double minTx = Double.POSITIVE_INFINITY;
-        double maxTx = Double.NEGATIVE_INFINITY;
-        double sumTy = 0.0;
-        double totalArea = 0.0;
+        if (result == null || !result.isValid()) {
+            return new TagTarget(false, -1, 0, 0, 0, 0);
+        }
 
-        if (result != null && result.isValid()) {
-            List<LLResultTypes.FiducialResult> fiducials = result.getFiducialResults();
-            for (LLResultTypes.FiducialResult fiducial : fiducials) {
-                int id = fiducial.getFiducialId();
-                if (matchesAnyId(id, targetTagIds)) {
-                    if (count == 0) {
-                        firstId = id;
-                    }
-                    double tx = fiducial.getTargetXDegrees();
-                    if (tx < minTx) minTx = tx;
-                    if (tx > maxTx) maxTx = tx;
-                    sumTy += fiducial.getTargetYDegrees();
-                    totalArea += fiducial.getTargetArea();
-                    count++;
+        int n = orderedTagIds.length;
+        boolean[] seen = new boolean[n];
+        double[] txByIdx = new double[n];
+        double[] tyByIdx = new double[n];
+        double[] taByIdx = new double[n];
+
+        List<LLResultTypes.FiducialResult> fiducials = result.getFiducialResults();
+        for (LLResultTypes.FiducialResult fiducial : fiducials) {
+            int id = fiducial.getFiducialId();
+            int idx = indexOfId(id, orderedTagIds);
+            if (idx >= 0) {
+                double area = fiducial.getTargetArea();
+                if (!seen[idx] || area > taByIdx[idx]) {
+                    seen[idx] = true;
+                    txByIdx[idx] = fiducial.getTargetXDegrees();
+                    tyByIdx[idx] = fiducial.getTargetYDegrees();
+                    taByIdx[idx] = area;
                 }
             }
         }
 
-        if (count > 0) {
-            double centerTx = (minTx + maxTx) / 2.0;
-            return new TagTarget(true, firstId, count, centerTx, sumTy / count, totalArea);
+        int count = 0;
+        int firstId = -1;
+        int minIdx = n;
+        int maxIdx = -1;
+        double sumTy = 0.0;
+        double totalArea = 0.0;
+
+        for (int i = 0; i < n; i++) {
+            if (seen[i]) {
+                if (count == 0) {
+                    firstId = orderedTagIds[i];
+                }
+                if (i < minIdx) minIdx = i;
+                if (i > maxIdx) maxIdx = i;
+                sumTy += tyByIdx[i];
+                totalArea += taByIdx[i];
+                count++;
+            }
         }
-        return new TagTarget(false, -1, 0, 0, 0, 0);
+
+        if (count == 0) {
+            return new TagTarget(false, -1, 0, 0, 0, 0);
+        }
+
+        double avgTa = totalArea / count;
+        double degPerUnit;
+
+        if (count >= 2 && maxIdx > minIdx) {
+            // Exact angular spacing between adjacent tags measured from visible tags
+            degPerUnit = (txByIdx[maxIdx] - txByIdx[minIdx]) / (double) (maxIdx - minIdx);
+            degPerUnit = clamp(degPerUnit, 2.0, 25.0);
+
+            if (avgTa > 0.001) {
+                learnedSpacingPerSqrtArea = degPerUnit / Math.sqrt(avgTa);
+            }
+        } else {
+            // Only 1 tag visible: estimate angular spacing from apparent tag size
+            degPerUnit = clamp(learnedSpacingPerSqrtArea * Math.sqrt(Math.max(avgTa, 0.001)), 2.0, 25.0);
+        }
+
+        // For 4 tags (indices 0, 1, 2, 3), centerIndex is 1.5 -> offsets are -1.5, -0.5, +0.5, +1.5
+        double centerIndex = (n - 1) / 2.0;
+        double sumEstimatedCenterTx = 0.0;
+
+        for (int i = 0; i < n; i++) {
+            if (seen[i]) {
+                double posOffsetFromCenter = i - centerIndex;
+                sumEstimatedCenterTx += txByIdx[i] - (posOffsetFromCenter * degPerUnit);
+            }
+        }
+
+        double centerTx = sumEstimatedCenterTx / count;
+        return new TagTarget(true, firstId, count, centerTx, sumTy / count, totalArea);
     }
 
     // Single-tag helper kept for existing Autonomous OpModes
@@ -261,13 +312,13 @@ public class RobotHardware {
         return getGroupCenterTag(new int[]{targetTagId});
     }
 
-    private boolean matchesAnyId(int id, int[] validIds) {
-        for (int validId : validIds) {
-            if (id == validId) {
-                return true;
+    private int indexOfId(int id, int[] orderedIds) {
+        for (int i = 0; i < orderedIds.length; i++) {
+            if (orderedIds[i] == id) {
+                return i;
             }
         }
-        return false;
+        return -1;
     }
 
     public double getAutoAimTurnPower(TagTarget target) {

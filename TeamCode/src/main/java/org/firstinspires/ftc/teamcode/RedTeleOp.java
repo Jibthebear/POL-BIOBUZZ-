@@ -8,7 +8,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 @TeleOp(name = "Red TeleOp", group = "TeleOp")
 public class RedTeleOp extends LinearOpMode {
 
-    private static final double DRIVE_NORMAL_MULTIPLIER = 0.65;
+    private static final double DRIVE_NORMAL_MULTIPLIER = 1.00;
     private static final double SHOOTER_POWER = 0.61;
 
     private double shooterPower = 0.0;
