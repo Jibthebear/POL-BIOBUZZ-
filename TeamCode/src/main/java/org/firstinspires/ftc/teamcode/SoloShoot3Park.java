@@ -79,8 +79,8 @@ public class SoloShoot3Park extends LinearOpMode {
         holdPosition(-36.2, -33.9, -89.9, 0.7, .5, 3.0, 2.0);
 
         //Engage with flower
-        driveTo(-37.2, -43.8, -89.9, 1, 1.0, 2.0);
-        holdPosition(-37.2, -43.8, -89.9, 0.3, 1.5, 1.0, 2.0);
+        driveTo(-37.8, -43.8, -89.9, 1, 1.8, 2.0);
+        holdPosition(-37.8, -43.8, -89.9, 0.3, 1.5, 1.8, 2.0);
 
         //Back off from flower
         driveTo(-38.2, -24.8, -89.9, 0.3, 1.0, 2.0);
@@ -112,18 +112,20 @@ public class SoloShoot3Park extends LinearOpMode {
         holdPosition(-118.4, 3.1, 175, 0.4, 1.7, 1.0, 2.0); //Hold to let balls fall into shooter
 
 
-
+        //approach the flower
         driveTo(-102.5, .3, 178.9, 1, .6, 5.0);
         setRampOut();
         setGateFlat();
-        driveTo(-102.3, -11, 178.9, 1, .6, 5.0);
-        driveTo(-114.1, -11, 178.6, 1, .3, 5.0);
-        holdPosition(-114.1, -11, 178.6, 1, 1, 1.0, 2.0);
+        driveTo(-102.3, -13, 178.9, 1, .3, 5.0);
+        driveTo(-115, -13, 178.6, 1, .6, 5.0);
+        holdPosition(-115, -13, 178.6, 1, 1, 1.0, 2.0);
+
+        //Leave flower and shoot the 3rd time
         driveTo(-101.2, -11, 177.6, 1, .3, 5.0);
         setRampRetracted();
-        driveTo(-116.5, 1.1, 178.0, 1, .3, 5.0);
+        driveTo(-117, 1.1, 178.0, 1, .3, 5.0);
         setGateUp();
-        holdPosition(-116.5, 1.1, 178.0, 1, 3, 1.0, 2.0);
+        holdPosition(-117, 1.1, 178.0, 1, 3.5, 1.0, 2.0);
 
 
         //Stop shooting
@@ -137,7 +139,7 @@ public class SoloShoot3Park extends LinearOpMode {
         driveTo(-104.3, 5.5, 180, 1, 5.0, 5.0);
         telemetry.addLine("Auto Finished!");
         telemetry.update();
-        holdPosition(parkLeft? -108.5: -80, -46.6, 180, 0.4, 100, 1, 2.0);        // Done
+        holdPosition(parkLeft? -108.5: -80, -46.6, 180, 1, 100, 1, 2.0);        // Done
     }
 
     // =========================================================================
