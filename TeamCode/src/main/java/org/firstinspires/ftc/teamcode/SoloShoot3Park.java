@@ -65,7 +65,7 @@ public class SoloShoot3Park extends LinearOpMode {
         runIntake(1);
         holdPosition(0, 0.0, 0.0, 0.4, .1, 1.0, 2.0);
         runIntake(-1);
-        holdPosition(0, 0.0, 0.0, 0.4, 1.3, 1.0, 2.0);
+        holdPosition(0, 0.0, 0.0, 0.4, 1.5, 1.0, 2.0);
 
         //Done shooting. First tip
         setGateFlat();
@@ -96,8 +96,8 @@ public class SoloShoot3Park extends LinearOpMode {
 
         //Go to the next target. takes a path that maneuvers around the hive structure and flower. Positions robot for shooting.
         //TIP: Increase 1.0 and 2.0 on the first two driveTo calls below (e.g., 4.0, 5.0) to blow past waypoints faster!
-        driveTo(-83.2, -33.7, 180, 1, 7.0, 2.0);
-        driveTo(-107.6, 2, 180, 1, 3.0, 2.0);
+        driveTo(-83.2, -33.7, 180, 1, 9.0, 2.0);
+        driveTo(-107.6, 2, 180, 1, 4.0, 2.0);
         driveTo(-118.5, 3.1, 180, 1, 1.0, 2.0);
 
         //Start shooting and run the "glitch" procedure
@@ -117,8 +117,8 @@ public class SoloShoot3Park extends LinearOpMode {
         setRampOut();
         setGateFlat();
         driveTo(-102.3, -13, 178.9, 1, .3, 5.0);
-        driveTo(-115, -13, 178.6, 1, .6, 5.0);
-        holdPosition(-115, -13, 178.6, 1, 1, 1.0, 2.0);
+        driveTo(-114, -13, 178.6, 1, .6, 5.0);
+        holdPosition(-114, -13, 178.6, 1, 1, 1.0, 2.0);
 
         //Leave flower and shoot the 3rd time
         driveTo(-101.2, -11, 177.6, 1, .3, 5.0);
